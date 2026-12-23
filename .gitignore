@@ -27,7 +27,7 @@ training/*_metadata.json
 
 # Future MLflow local state
 mlruns/
-mlflow.db
+mlflow.db*
 
 # Miscellaneous generated files
 *.log

@@ -54,3 +54,36 @@ The untouched test evaluation for the champion reports macro-F1 **0.8227** and a
 ## Version-control policy
 
 Notebooks, source code, dependency definitions, and documentation are versioned. Raw and processed CSV data, virtual environments, notebook caches, MLflow local state, and generated model binaries/metadata are ignored. The champion model is deliberately regenerated from the training notebook instead of committed as a binary artifact.
+
+## Local MLflow tracking and registry
+
+The MLflow workflow is implemented in training/train_mlflow.py. It recreates the exact preprocessing output validation, stratified split, TF-IDF settings, classifiers, and validation-based champion rule from notebook 03.
+
+MLflow metadata is stored in a local SQLite database at mlflow.db and artifacts are stored at the absolute file location mlruns/. Both locations are ignored by Git. The script configures those absolute locations itself, so run history, registry versions, and model artifacts remain usable after restarting the MLflow UI or a Python process.
+
+Install dependencies and run the experiment from the repository root:
+
+~~~powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python training\train_mlflow.py
+~~~
+
+The script creates or reuses the FNFC_Requirements_Classification experiment, creates one tracked run per candidate, selects the champion using validation macro-F1 only, evaluates only that champion on the test split, registers it as FNFC_Requirements_Classifier, and assigns its alias champion.
+
+Start the local UI with the same persistent backend:
+
+~~~powershell
+$root = (Get-Location).Path.Replace('\', '/')
+mlflow server --backend-store-uri "sqlite:///$root/mlflow.db" --registry-store-uri "sqlite:///$root/mlflow.db" --default-artifact-root "file:///$root/mlruns" --no-serve-artifacts --host 127.0.0.1 --port 5000
+~~~
+
+Open http://127.0.0.1:5000 in a browser. The command uses the same SQLite backend for experiment and registry metadata and the same absolute file artifact root. The training script does not require the UI to be running.
+
+Verify registry loading and prediction from the alias using three invented, non-company requirements:
+
+~~~powershell
+python training\verify_mlflow_registry.py
+~~~
+
+This project pins MLflow 3.19.0. The scripts use the MLflow 3 supported mlflow.sklearn.log_model name argument and the MlflowClient registered-model alias API.
