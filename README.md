@@ -87,3 +87,35 @@ python training\verify_mlflow_registry.py
 ~~~
 
 This project pins MLflow 3.19.0. The scripts use the MLflow 3 supported mlflow.sklearn.log_model name argument and the MlflowClient registered-model alias API.
+
+## FastAPI model serving
+
+The FastAPI application in api/main.py loads the registered model URI models:/FNFC_Requirements_Classifier@champion through mlflow.pyfunc.load_model. It configures the same local SQLite tracking URI used by the MLflow scripts, caches the loaded model per process, and does not retrain or alter the registry.
+
+Before starting the API, ensure the local MLflow database and artifacts exist by running the MLflow workflow above. Then start the service from the repository root:
+
+~~~powershell
+.\.venv\Scripts\Activate.ps1
+uvicorn api.main:app --host 127.0.0.1 --port 8000
+~~~
+
+Open http://127.0.0.1:8000/docs for the interactive API documentation.
+
+In a second PowerShell window, test health and an invented example:
+
+~~~powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+
+$body = @{ text = "The system shall allow a user to export a PDF report." } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/predict -Method Post -ContentType "application/json" -Body $body
+~~~
+
+Health returns HTTP 200 only when the champion registry entry and model both load. If the local registry or model artifacts are unavailable, health and prediction return HTTP 503 without exposing local paths or stack traces. Invalid prediction payloads return HTTP 422. Predictions include the model name, champion alias, and resolved registry version, but no probability is returned because the current LinearSVC champion does not expose predict_proba.
+
+Run the isolated unit tests and the registry integration test separately:
+
+~~~powershell
+python -m pytest -q -m "not integration"
+$env:RUN_MLFLOW_INTEGRATION = "1"
+python -m pytest -q -m integration
+~~~
