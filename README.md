@@ -176,3 +176,19 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 ~~~
 
 The initializer detects an existing champion alias and exits without retraining, while the registry version and artifacts remain available through the named volumes. Shut down with docker compose down. Do **not** use docker compose down -v unless intentionally resetting all MLflow history, registry entries, and artifacts.
+
+## CI/CD: GitHub Actions, GHCR, and Jenkins
+
+The GitHub Actions workflow at `.github/workflows/ci.yml` runs for pull requests targeting `develop`, pushes to `develop`, and manual dispatches. It checks out the triggering revision, installs the pinned project dependencies with Python 3.13, compiles the Python sources, runs the mocked unit tests, and builds the Docker image. The unit checks require neither the ignored dataset nor an MLflow database.
+
+Only a successful **push to develop** logs into GHCR with the repository's `GITHUB_TOKEN` and publishes `ghcr.io/manelsouissi-ops/mlops-requirements-classification` with both `develop` and the full commit SHA as tags. Pull requests and manual dispatches build but do not publish. The job requests `contents: read` and `packages: write`; repository/organization Actions settings and the package's access settings must permit the token to publish. Configure branch protection separately if CI is to be required before merging. The image contains neither a dataset nor an initialized model registry; deployment still requires the Docker first-run procedure above.
+
+The registry integration test is intentionally separate from CI's unit tests. To exercise it locally after provisioning the MLflow champion, run `RUN_MLFLOW_INTEGRATION=1 python -m pytest -q -m integration` on Linux, or use the PowerShell commands in the FastAPI section above. A passing CI run does not imply that registry initialization or end-to-end inference was tested.
+
+### Jenkins setup
+
+The `Jenkinsfile` defines checkout, a Python 3.13 virtual environment, dependency installation, source compilation, unit tests, and a Docker build when the agent has a working Docker CLI and daemon. It runs shell commands and therefore expects a Linux agent with `python3.13`, Git, and the Python venv support installed. An unavailable Docker daemon causes an explicit skipped-build message; configure a Docker-capable agent if the image build is required. Jenkins does not publish images.
+
+Install Jenkins Pipeline and GitHub plugins, then configure a Pipeline job **Pipeline script from SCM** with this repository URL, branch specifier `*/develop`, and script path `Jenkinsfile`. For a multibranch job, restrict branch discovery to `develop`; the Jenkinsfile also rejects a non-develop `BRANCH_NAME`. The `githubPush()` trigger uses the GitHub plugin: configure the repository webhook to send push events to `https://<public-jenkins-url>/github-webhook/`, then run the job once so Jenkins registers its trigger and SCM configuration. Check the webhook delivery and Jenkins build log after a push to `develop`.
+
+GitHub cannot send webhooks directly to a Jenkins instance accessible only at localhost. Use an organization-approved, authenticated HTTPS reverse proxy or webhook relay with a publicly reachable endpoint, or use a separately approved SCM polling configuration. A Jenkins agent needs access to a Docker daemon to build images; configure that access through your Jenkins administrator's approved mechanism. Docker daemon access grants substantial control over its host, so use a suitably isolated agent and avoid exposing the daemon publicly.

@@ -1,5 +1,6 @@
 # Python environments and interpreter artefacts
 .venv/
+.venv-ci/
 venv/
 __pycache__/
 *.py[cod]
