@@ -132,3 +132,33 @@ def test_registered_champion_integration() -> None:
     assert response.status_code == 200
     assert response.json()["prediction"] in main.VALID_LABELS
     assert response.json()["model"] == "FNFC_Requirements_Classifier@champion"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"text": None},
+    ],
+)
+def test_missing_or_null_text_is_rejected(payload: dict[str, object]) -> None:
+    response = TestClient(main.app).post("/predict", json=payload)
+    assert response.status_code == 422
+
+
+def test_maximum_text_length_is_accepted(client_with_model: TestClient) -> None:
+    response = client_with_model.post(
+        "/predict",
+        json={"text": "x" * main.MAX_TEXT_LENGTH},
+    )
+    assert response.status_code == 200
+    assert response.json()["prediction"] == "Functional"
+
+
+def test_malformed_json_is_rejected() -> None:
+    response = TestClient(main.app).post(
+        "/predict",
+        content='{"text": ',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
