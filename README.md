@@ -1,4 +1,4 @@
-# MLOps — Functional vs Non-Functional Requirements Classification
+# MLOps â€” Functional vs Non-Functional Requirements Classification
 
 University MLOps project that classifies software-requirement statements as either **Functional** or **Non-Functional**. The current model stage uses reproducible preprocessing, TF-IDF features, and linear baseline classifiers.
 
@@ -32,9 +32,9 @@ Use the Python (FNFC EDA) kernel in Jupyter/VS Code. The pinned versions in requ
 
 ## Notebook execution order
 
-1. notebooks/01_FNFC_EDA.ipynb — audits the raw FNFC dataset, distributions, duplicates, conflicts, lengths, and anomalies.
-2. notebooks/02_FNFC_Preprocessing.ipynb — removes all rows in binary-label-conflicting normalized groups, deduplicates deterministic normalized keys, and writes data/processed/FNFC_clean.csv.
-3. notebooks/03_FNFC_Model_Training.ipynb — makes a stratified 70/15/15 split, trains TF-IDF + Logistic Regression and TF-IDF + Linear SVC pipelines, selects on validation macro-F1, and writes local generated model artifacts under training/.
+1. notebooks/01_FNFC_EDA.ipynb â€” audits the raw FNFC dataset, distributions, duplicates, conflicts, lengths, and anomalies.
+2. notebooks/02_FNFC_Preprocessing.ipynb â€” removes all rows in binary-label-conflicting normalized groups, deduplicates deterministic normalized keys, and writes data/processed/FNFC_clean.csv.
+3. notebooks/03_FNFC_Model_Training.ipynb â€” makes a stratified 70/15/15 split, trains TF-IDF + Logistic Regression and TF-IDF + Linear SVC pipelines, selects on validation macro-F1, and writes local generated model artifacts under training/.
 
 Run the notebooks in this order from a fresh kernel. The raw dataset is never overwritten.
 
@@ -192,3 +192,16 @@ The `Jenkinsfile` defines checkout, a Python 3.13 virtual environment, dependenc
 Install Jenkins Pipeline and GitHub plugins, then configure a Pipeline job **Pipeline script from SCM** with this repository URL, branch specifier `*/develop`, and script path `Jenkinsfile`. For a multibranch job, restrict branch discovery to `develop`; the Jenkinsfile also rejects a non-develop `BRANCH_NAME`. The `githubPush()` trigger uses the GitHub plugin: configure the repository webhook to send push events to `https://<public-jenkins-url>/github-webhook/`, then run the job once so Jenkins registers its trigger and SCM configuration. Check the webhook delivery and Jenkins build log after a push to `develop`.
 
 GitHub cannot send webhooks directly to a Jenkins instance accessible only at localhost. Use an organization-approved, authenticated HTTPS reverse proxy or webhook relay with a publicly reachable endpoint, or use a separately approved SCM polling configuration. A Jenkins agent needs access to a Docker daemon to build images; configure that access through your Jenkins administrator's approved mechanism. Docker daemon access grants substantial control over its host, so use a suitably isolated agent and avoid exposing the daemon publicly.
+
+## Project Documentation
+
+- [System Architecture](docs/architecture.md) â€” Machine Learning, deployment and CI/CD diagrams.
+- [Jenkins Deployment Guide](docs/jenkins-deployment.md) â€” Jenkins controller, dedicated agent, Docker-in-Docker, TLS and GitHub webhook setup.
+
+### Verified CI/CD Results
+
+- GitHub Actions: tests and Docker builds passed.
+- GitHub Container Registry: Docker image published successfully.
+- Jenkins manual build #3: SUCCESS (10 unit tests passed).
+- Jenkins automatic build #4: SUCCESS (triggered by GitHub push).
+- Secure GitHub webhook: signature verification and automatic triggering validated.
