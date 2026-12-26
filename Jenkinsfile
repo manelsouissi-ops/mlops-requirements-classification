@@ -1,5 +1,7 @@
 pipeline {
-    agent any
+     agent {
+        label 'fnfc-docker'
+    }
 
     options {
         skipDefaultCheckout(true)
