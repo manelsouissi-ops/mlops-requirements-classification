@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -70,10 +71,12 @@ def project_root() -> Path:
 
 
 def configure_local_tracking() -> str:
-    database_path = (project_root() / "mlflow.db").resolve()
-    tracking_uri = f"sqlite:///{database_path.as_posix()}"
+    tracking_uri = os.getenv("MLFLOW_TRACKING_URI")
+    if tracking_uri is None:
+        database_path = (project_root() / "mlflow.db").resolve()
+        tracking_uri = f"sqlite:///{database_path.as_posix()}"
     mlflow.set_tracking_uri(tracking_uri)
-    mlflow.set_registry_uri(tracking_uri)
+    mlflow.set_registry_uri(os.getenv("MLFLOW_REGISTRY_URI", tracking_uri))
     return tracking_uri
 
 

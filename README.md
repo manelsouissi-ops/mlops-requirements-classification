@@ -119,3 +119,60 @@ python -m pytest -q -m "not integration"
 $env:RUN_MLFLOW_INTEGRATION = "1"
 python -m pytest -q -m integration
 ~~~
+
+## Docker Compose deployment
+
+The Compose stack provides three services:
+
+- **mlflow** on port **5000**: persistent tracking, registry, and artifact service.
+- **init**: an idempotent one-shot initializer that prepares data and registers the first champion when the registry is empty.
+- **api** on port **8000**: FastAPI inference service that reaches MLflow at http://mlflow:5000 inside the Compose network.
+
+The MLflow SQLite backend and artifact store are persisted in the named Docker volumes mlflow_db and mlflow_artifacts. The API resolves models:/FNFC_Requirements_Classifier@champion from the MLflow service; it does not use localhost, a host-side model file, or a model copied into the image.
+
+### First-run data prerequisite
+
+The repository deliberately does not contain any CSV data, and Docker does not embed local data files in the image. Before the first stack startup, obtain the public FNFC CSV from the [upstream public repository](https://github.com/mahdikabootari/Software-Requirements) and review/cite its upstream terms. The source repository describes its license informally, so this project does **not** download it automatically.
+
+Place the file at data/raw/FNFC.csv with Latin-1 encoding:
+
+~~~powershell
+New-Item -ItemType Directory -Force data\raw | Out-Null
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/mahdikabootari/Software-Requirements/main/FNFC.csv" -OutFile "data\raw\FNFC.csv"
+~~~
+
+The initialization service validates the expected public-source schema (text, class), 7,060 rows, and no missing values. It then reproducibly creates the ignored data/processed/FNFC_clean.csv, checks the known 13 conflicting normalized groups / 29 excluded rows, and trains/registers the champion. If the raw file is absent or fails validation, init fails clearly and the API remains unavailable (503); no model is fabricated.
+
+### Build and start
+
+~~~powershell
+docker compose up --build -d
+docker compose ps
+docker compose logs -f init
+~~~
+
+On the first run, wait for init to report that MLflow champion initialization completed. During that period, the API may return 503, which is expected. Once the champion alias is registered:
+
+~~~powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+
+$body = @{ text = "The system shall allow a user to export a PDF report." } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/predict -Method Post -ContentType "application/json" -Body $body
+
+docker compose exec api python training/verify_mlflow_registry.py
+~~~
+
+Open the FastAPI documentation at http://127.0.0.1:8000/docs and the MLflow UI at http://127.0.0.1:5000. The MLflow UI can be used to inspect the experiment and the FNFC_Requirements_Classifier registry alias.
+
+### Persistence, restart, and shutdown
+
+To verify persistence, keep the named volumes and restart the stack:
+
+~~~powershell
+docker compose down
+docker compose up -d
+docker compose logs init
+Invoke-RestMethod http://127.0.0.1:8000/health
+~~~
+
+The initializer detects an existing champion alias and exits without retraining, while the registry version and artifacts remain available through the named volumes. Shut down with docker compose down. Do **not** use docker compose down -v unless intentionally resetting all MLflow history, registry entries, and artifacts.

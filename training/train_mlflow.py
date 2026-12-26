@@ -8,6 +8,7 @@ validation-only selection rule are unchanged.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -57,8 +58,16 @@ def project_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def configure_local_mlflow(root: Path) -> tuple[str, str]:
-    """Configure persistent local SQLite metadata and absolute file artifacts."""
+def configure_mlflow(root: Path) -> tuple[str, str | None]:
+    """Configure local SQLite by default or a supplied MLflow tracking server."""
+    external_tracking_uri = os.getenv("MLFLOW_TRACKING_URI")
+    if external_tracking_uri:
+        mlflow.set_tracking_uri(external_tracking_uri)
+        mlflow.set_registry_uri(
+            os.getenv("MLFLOW_REGISTRY_URI", external_tracking_uri)
+        )
+        return external_tracking_uri, None
+
     database_path = (root / "mlflow.db").resolve()
     artifact_root = (root / "mlruns").resolve()
     artifact_root.mkdir(parents=True, exist_ok=True)
@@ -69,12 +78,15 @@ def configure_local_mlflow(root: Path) -> tuple[str, str]:
     return tracking_uri, artifact_uri
 
 
-def get_or_create_experiment(client: MlflowClient, artifact_uri: str) -> str:
+def get_or_create_experiment(client: MlflowClient, artifact_uri: str | None) -> str:
     experiment = client.get_experiment_by_name(EXPERIMENT_NAME)
     if experiment is None:
-        experiment_id = client.create_experiment(
-            EXPERIMENT_NAME, artifact_location=artifact_uri
-        )
+        if artifact_uri:
+            experiment_id = client.create_experiment(
+                EXPERIMENT_NAME, artifact_location=artifact_uri
+            )
+        else:
+            experiment_id = client.create_experiment(EXPERIMENT_NAME)
     else:
         experiment_id = experiment.experiment_id
     mlflow.set_experiment(EXPERIMENT_NAME)
@@ -82,7 +94,8 @@ def get_or_create_experiment(client: MlflowClient, artifact_uri: str) -> str:
 
 
 def load_and_validate_data(root: Path) -> pd.DataFrame:
-    path = root / "data" / "processed" / "FNFC_clean.csv"
+    data_dir = Path(os.getenv("FNFC_DATA_DIR", root / "data"))
+    path = data_dir / "processed" / "FNFC_clean.csv"
     df = pd.read_csv(path, encoding="utf-8")
     expected_columns = ["text", "original_class", "binary_label"]
     if list(df.columns) != expected_columns:
@@ -221,7 +234,7 @@ def register_champion(client: MlflowClient, champion: TrackedModel) -> str:
 
 def main() -> None:
     root = project_root()
-    tracking_uri, artifact_uri = configure_local_mlflow(root)
+    tracking_uri, artifact_uri = configure_mlflow(root)
     client = MlflowClient()
     experiment_id = get_or_create_experiment(client, artifact_uri)
     df = load_and_validate_data(root)

@@ -90,6 +90,30 @@ def test_model_unavailable_returns_503(monkeypatch: pytest.MonkeyPatch) -> None:
     }
 
 
+def test_tracking_configuration_uses_container_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, str]] = []
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+    monkeypatch.setenv("MLFLOW_REGISTRY_URI", "http://mlflow:5000")
+    monkeypatch.setattr(
+        main.mlflow,
+        "set_tracking_uri",
+        lambda uri: calls.append(("tracking", uri)),
+    )
+    monkeypatch.setattr(
+        main.mlflow,
+        "set_registry_uri",
+        lambda uri: calls.append(("registry", uri)),
+    )
+
+    assert main.configure_local_tracking() == "http://mlflow:5000"
+    assert calls == [
+        ("tracking", "http://mlflow:5000"),
+        ("registry", "http://mlflow:5000"),
+    ]
+
+
 @pytest.mark.integration
 def test_registered_champion_integration() -> None:
     if os.getenv("RUN_MLFLOW_INTEGRATION") != "1":

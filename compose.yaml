@@ -1,0 +1,84 @@
+services:
+  mlflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      MLFLOW_SERVER_ALLOWED_HOSTS: "mlflow:5000,localhost:*,127.0.0.1:*"
+    command:
+      - mlflow
+      - server
+      - --backend-store-uri
+      - sqlite:////mlflow-db/mlflow.db
+      - --registry-store-uri
+      - sqlite:////mlflow-db/mlflow.db
+      - --serve-artifacts
+      - --artifacts-destination
+      - file:///mlflow-artifacts
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_db:/mlflow-db
+      - mlflow_artifacts:/mlflow-artifacts
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "training/initialize_mlflow.py"]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_REGISTRY_URI: http://mlflow:5000
+      FNFC_DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_REGISTRY_URI: http://mlflow:5000
+    ports:
+      - "8000:8000"
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  mlflow_db:
+  mlflow_artifacts:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import mlflow
@@ -14,7 +15,15 @@ CHAMPION_ALIAS = "champion"
 EXPECTED_LABELS = {"Functional", "Non-Functional"}
 
 
-def configure_local_mlflow(root: Path) -> str:
+def configure_mlflow(root: Path) -> str:
+    external_tracking_uri = os.getenv("MLFLOW_TRACKING_URI")
+    if external_tracking_uri:
+        mlflow.set_tracking_uri(external_tracking_uri)
+        mlflow.set_registry_uri(
+            os.getenv("MLFLOW_REGISTRY_URI", external_tracking_uri)
+        )
+        return external_tracking_uri
+
     database_path = (root / "mlflow.db").resolve()
     tracking_uri = f"sqlite:///{database_path.as_posix()}"
     mlflow.set_tracking_uri(tracking_uri)
@@ -24,7 +33,7 @@ def configure_local_mlflow(root: Path) -> str:
 
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
-    tracking_uri = configure_local_mlflow(root)
+    tracking_uri = configure_mlflow(root)
     client = MlflowClient()
     version = client.get_model_version_by_alias(REGISTERED_MODEL_NAME, CHAMPION_ALIAS)
     model_uri = f"models:/{REGISTERED_MODEL_NAME}@{CHAMPION_ALIAS}"
